@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ChatWidget, contextSearchAdapter, mockAdapter } from "./chat";
+import { ChatWidget, mockAdapter, ragChatAdapter } from "./chat";
 
 // VITE_CTX_API_URL is fixed at build time; the default "/api" is proxied to
 // the backend by Vite in dev and by nginx in Docker. URL options:
@@ -13,7 +13,7 @@ const floating = params.has("floating");
 
 export default function App() {
   const adapter = useMemo(
-    () => (useMock ? mockAdapter() : contextSearchAdapter({ baseUrl: apiUrl, k: 5 })),
+    () => (useMock ? mockAdapter() : ragChatAdapter({ baseUrl: apiUrl, k: 5 })),
     [],
   );
   return (

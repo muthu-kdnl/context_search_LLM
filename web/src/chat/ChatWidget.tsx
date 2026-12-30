@@ -177,7 +177,13 @@ function Sources({ sources }: { sources: Source[] }) {
               {s.detail && <span className="csc-source-detail">{s.detail}</span>}
               {s.score !== undefined && <span className="csc-score">{Math.round(s.score * 100)}%</span>}
             </summary>
-            <p>{s.snippet}</p>
+            {s.snippet.startsWith("/files/") || s.snippet.startsWith("http") ? (
+              <p>
+                <a href={s.snippet} target="_blank" rel="noreferrer">Open document</a>
+              </p>
+            ) : (
+              <p>{s.snippet}</p>
+            )}
           </details>
         </li>
       ))}
