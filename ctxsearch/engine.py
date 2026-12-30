@@ -1,6 +1,7 @@
 """Wires the pieces together: one Engine per backend."""
 import hashlib
 from pathlib import Path
+from urllib.parse import quote
 
 from .chunk import chunk_text
 from .config import Settings, get_settings
@@ -57,7 +58,8 @@ class Engine:
         rows = self.db.get_chunks([i for i, _ in hits])
         return [
             {"score": round(score, 4), "path": rows[i]["path"],
-             "chunk": rows[i]["ord"], "text": rows[i]["text"]}
+             "chunk": rows[i]["ord"], "text": rows[i]["text"],
+             "url": f"/files/{quote(rows[i]['path'])}"}
             for i, score in hits if i in rows
         ]
 
