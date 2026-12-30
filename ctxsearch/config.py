@@ -14,6 +14,8 @@ class Settings:
     embed_model: str    # sentence-transformers model name, or "hash" for offline smoke tests
     chunk_size: int     # characters per chunk
     chunk_overlap: int  # characters shared between neighbouring chunks
+    llm_base_url: str   # Ollama server base URL
+    llm_model: str      # Ollama model name
 
     @property
     def store_dir(self) -> Path:
@@ -33,4 +35,6 @@ def get_settings() -> Settings:
         embed_model=os.getenv("CTX_EMBED_MODEL", "all-MiniLM-L6-v2"),
         chunk_size=int(os.getenv("CTX_CHUNK_SIZE", "1000")),
         chunk_overlap=int(os.getenv("CTX_CHUNK_OVERLAP", "150")),
+        llm_base_url=os.getenv("CTX_LLM_BASE_URL", "http://localhost:11434"),
+        llm_model=os.getenv("CTX_LLM_MODEL", "llama3.2:3b"),
     )

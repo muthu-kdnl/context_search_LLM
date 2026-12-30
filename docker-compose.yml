@@ -1,10 +1,39 @@
 # docker compose up --build   ->   chat UI on http://localhost:8080
 services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  ollama-init:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "ollama pull ${CTX_LLM_MODEL:-llama3.2:3b}"]
+    restart: "no"
+
   api:
     build: .
     environment:
       CTX_BACKEND: ${CTX_BACKEND:-chroma}
       CTX_CORS_ORIGINS: ${CTX_CORS_ORIGINS:-}
+      CTX_LLM_BASE_URL: http://ollama:11434
+      CTX_LLM_MODEL: ${CTX_LLM_MODEL:-llama3.2:3b}
+    depends_on:
+      ollama:
+        condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
     volumes:
       - ./docs:/app/docs:ro       # your documents, indexed on start
       - ctx-data:/app/data        # the index, kept between restarts
@@ -29,3 +58,4 @@ services:
 
 volumes:
   ctx-data:
+  ollama-data:
