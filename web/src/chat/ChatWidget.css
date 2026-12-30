@@ -1,0 +1,288 @@
+/*
+ * Every class is prefixed csc- so the widget can be dropped into another app
+ * without clashing. Theme it by overriding these variables on .csc or a parent.
+ */
+.csc,
+.csc-launcher {
+  --csc-accent: #2f5bd3;
+  --csc-accent-text: #ffffff;
+  --csc-bg: #ffffff;
+  --csc-surface: #f3f4f7;
+  --csc-border: #dfe2e8;
+  --csc-text: #1c1f26;
+  --csc-muted: #646b78;
+  --csc-error: #b42318;
+  --csc-radius: 12px;
+  --csc-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--csc-font);
+}
+
+@media (prefers-color-scheme: dark) {
+  .csc,
+  .csc-launcher {
+    --csc-accent: #7c9cf5;
+    --csc-accent-text: #10131a;
+    --csc-bg: #171a21;
+    --csc-surface: #232731;
+    --csc-border: #343947;
+    --csc-text: #e8eaf0;
+    --csc-muted: #9aa1ae;
+    --csc-error: #ff8a80;
+  }
+}
+
+.csc {
+  display: flex;
+  flex-direction: column;
+  background: var(--csc-bg);
+  color: var(--csc-text);
+  border: 1px solid var(--csc-border);
+  border-radius: var(--csc-radius);
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.csc *,
+.csc *::before,
+.csc *::after {
+  box-sizing: border-box;
+}
+
+.csc--inline {
+  height: 100%;
+  min-height: 420px;
+}
+.csc--floating {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: min(400px, calc(100vw - 32px));
+  height: min(600px, calc(100vh - 48px));
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+  z-index: 1000;
+}
+
+.csc-launcher {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 50%;
+  background: var(--csc-accent);
+  color: var(--csc-accent-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
+  z-index: 1000;
+}
+
+.csc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--csc-border);
+}
+.csc-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.csc-header-actions {
+  display: flex;
+  gap: 4px;
+}
+.csc-text-btn,
+.csc-icon-btn {
+  background: none;
+  border: none;
+  color: var(--csc-muted);
+  cursor: pointer;
+  font: inherit;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.csc-icon-btn {
+  font-size: 20px;
+  line-height: 1;
+}
+.csc-text-btn:hover,
+.csc-icon-btn:hover {
+  background: var(--csc-surface);
+  color: var(--csc-text);
+}
+
+.csc-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.csc-empty {
+  margin: auto 0;
+  text-align: center;
+  color: var(--csc-muted);
+}
+.csc-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.csc-suggestions button {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--csc-border);
+  background: var(--csc-bg);
+  color: var(--csc-text);
+  cursor: pointer;
+}
+.csc-suggestions button:hover {
+  border-color: var(--csc-accent);
+}
+
+.csc-msg {
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: var(--csc-radius);
+  overflow-wrap: anywhere;
+}
+.csc-msg p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.csc-msg--user {
+  align-self: flex-end;
+  background: var(--csc-accent);
+  color: var(--csc-accent-text);
+  border-bottom-right-radius: 4px;
+}
+.csc-msg--assistant {
+  align-self: flex-start;
+  background: var(--csc-surface);
+  border-bottom-left-radius: 4px;
+}
+.csc-msg--error {
+  color: var(--csc-error);
+}
+
+.csc-sources {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.csc-sources details {
+  background: var(--csc-bg);
+  border: 1px solid var(--csc-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.csc-sources summary {
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+.csc-source-title {
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csc-source-detail {
+  color: var(--csc-muted);
+  white-space: nowrap;
+}
+.csc-score {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--csc-muted);
+  font-variant-numeric: tabular-nums;
+}
+.csc-sources details p {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--csc-muted);
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.csc-typing {
+  display: flex;
+  gap: 4px;
+  padding: 14px;
+}
+.csc-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--csc-muted);
+  animation: csc-bounce 1.2s infinite ease-in-out;
+}
+.csc-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.csc-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes csc-bounce {
+  0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .csc-typing span {
+    animation: none;
+  }
+}
+
+.csc-input {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--csc-border);
+}
+.csc-input textarea {
+  flex: 1;
+  resize: none;
+  font: inherit;
+  color: var(--csc-text);
+  background: var(--csc-surface);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 9px 12px;
+  max-height: 120px;
+  field-sizing: content;
+}
+.csc-input textarea:focus {
+  outline: none;
+  border-color: var(--csc-accent);
+}
+.csc-input button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0 16px;
+  border: none;
+  border-radius: 8px;
+  background: var(--csc-accent);
+  color: var(--csc-accent-text);
+  cursor: pointer;
+}
+.csc-input button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

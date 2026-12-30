@@ -1,0 +1,31 @@
+# docker compose up --build   ->   chat UI on http://localhost:8080
+services:
+  api:
+    build: .
+    environment:
+      CTX_BACKEND: ${CTX_BACKEND:-chroma}
+      CTX_CORS_ORIGINS: ${CTX_CORS_ORIGINS:-}
+    volumes:
+      - ./docs:/app/docs:ro       # your documents, indexed on start
+      - ctx-data:/app/data        # the index, kept between restarts
+    ports:
+      - "127.0.0.1:8000:8000"     # API, for curl and other clients
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 30s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${CTX_WEB_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  ctx-data:

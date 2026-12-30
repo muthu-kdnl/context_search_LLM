@@ -1,0 +1,1793 @@
+=== ./all_code.txt ===
+
+=== ./requirements.txt ===
+sentence-transformers>=2.7
+chromadb>=0.5
+faiss-cpu>=1.8
+pdfplumber>=0.11
+python-docx>=1.1
+fastapi>=0.110
+uvicorn>=0.29
+streamlit>=1.33
+
+=== ./Dockerfile ===
+# Context Search API. Build: docker build -t context-search-api .
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HF_HOME=/app/.cache/huggingface
+
+WORKDIR /app
+
+# CPU-only torch first: the default wheel pulls in several GB of CUDA libraries.
+RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+# Bake the embedding model into the image so containers start offline.
+ARG CTX_EMBED_MODEL=all-MiniLM-L6-v2
+ENV CTX_EMBED_MODEL=${CTX_EMBED_MODEL}
+RUN python -c "import os; from sentence_transformers import SentenceTransformer as S; S(os.environ['CTX_EMBED_MODEL'])"
+
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /app/docs /app/data \
+    && chown -R app:app /app/data /app/.cache
+# Explicit modes: don't depend on the permissions of the files on the build host.
+COPY --chown=root:root --chmod=u=rwX,go=rX ctxsearch ./ctxsearch
+USER app
+
+ENV CTX_DOCS_DIR=/app/docs \
+    CTX_DATA_DIR=/app/data \
+    HF_HUB_OFFLINE=1
+
+EXPOSE 8000
+# Index whatever is mounted at /app/docs, then serve.
+CMD ["sh", "-c", "python -m ctxsearch.cli ingest && exec uvicorn ctxsearch.api:app --host 0.0.0.0 --port 8000"]
+
+=== ./docs/samples/atlas_contract.md ===
+# Project Atlas — Services Agreement (summary)
+
+Client: Northwind Logistics. Vendor: Brightline Software.
+
+## Fees and invoicing
+Total contract value is USD 240,000. The vendor invoices 30% when the agreement
+is signed, 40% when Milestone 2 (warehouse routing module) is delivered, and the
+final 30% after user acceptance testing is signed off. Invoices are payable net
+45 days. Late payments accrue interest at 1% per month.
+
+## Termination
+Either party may end the agreement with 60 days written notice. Work completed
+up to the termination date is billable.
+
+=== ./docs/samples/quarterly_review.md ===
+# Quarterly Business Review, Q3
+
+
+## Revenue
+Revenue grew 18% quarter on quarter, mostly from the enterprise tier.
+This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. 
+
+## Hiring
+We hired 14 engineers and 3 designers; attrition was 4%.
+This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. 
+
+## Risks
+Our largest customer accounts for 22% of revenue, a concentration risk the board asked us to reduce.
+This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. 
+
+## Next quarter
+Priorities are the mobile app launch and SOC 2 Type II certification.
+This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. This section restates context for readers who skipped earlier sections. 
+=== ./docs/samples/office_move.txt ===
+Office relocation notice
+
+From 1 February the Pune team moves from Baner to the new building in Hinjewadi
+Phase 2, 4th floor. Old access badges stop working on 31 January; collect a new
+badge from reception on your first day. Parking is in basement level B2 and
+must be booked through the facilities portal. The shuttle from Wakad metro
+station leaves every 20 minutes between 8:00 and 10:30.
+
+=== ./docs/samples/laptop_onboarding.txt ===
+New starter IT setup
+
+1. Sign in to your laptop with the temporary password from your welcome email.
+2. Enrol in single sign-on and set up the authenticator app on your phone.
+3. Install the VPN client from the self-service portal; you need it to reach
+   internal tools from home.
+4. Request access to code repositories through the access request form; your
+   manager approves it.
+
+=== ./docs/samples/leave_policy.md ===
+# Leave Policy
+
+Full-time employees get 20 days of paid vacation per calendar year. Up to 5
+unused days can be carried into the next year; the rest lapse on 31 March.
+
+Sick leave: 10 days per year, no doctor's note needed for absences of two days
+or less.
+
+Parental leave: 16 weeks fully paid for the primary caregiver and 6 weeks for
+the secondary caregiver, to be taken within the first year after birth or
+adoption.
+
+=== ./docs/samples/db_outage_postmortem.md ===
+# Postmortem: Orders API outage, 14 October
+
+Duration: 47 minutes. Customer impact: checkout failed for all users.
+
+Root cause: a deploy raised the worker count from 8 to 32 without raising the
+Postgres connection pool limit. The pool was exhausted, requests queued, and the
+load balancer health checks timed out and pulled every node out of rotation.
+
+Fixes: pool size now derives from worker count; health checks no longer touch
+the database; an alert fires when pool usage passes 80%.
+
+=== ./ctxsearch/embed.py ===
+"""Embeddings. Vectors are L2-normalised so inner product equals cosine similarity."""
+import hashlib
+import re
+
+import numpy as np
+
+
+class SentenceTransformerEmbedder:
+    def __init__(self, model_name: str):
+        from sentence_transformers import SentenceTransformer
+        self.model = SentenceTransformer(model_name)
+        self.dim = self.model.get_sentence_embedding_dimension()
+
+    def encode(self, texts: list[str]) -> np.ndarray:
+        return self.model.encode(
+            texts, normalize_embeddings=True, show_progress_bar=False
+        ).astype("float32")
+
+
+class HashEmbedder:
+    """Bag-of-words hashing. NOT semantic: only for testing the pipeline
+    without downloading a model (CTX_EMBED_MODEL=hash)."""
+
+    dim = 512
+
+    def encode(self, texts: list[str]) -> np.ndarray:
+        out = np.zeros((len(texts), self.dim), dtype="float32")
+        for row, text in enumerate(texts):
+            for word in re.findall(r"\w+", text.lower()):
+                h = int(hashlib.md5(word.encode()).hexdigest(), 16)
+                out[row, h % self.dim] += 1.0
+        norms = np.linalg.norm(out, axis=1, keepdims=True)
+        return out / np.where(norms == 0, 1, norms)
+
+
+def get_embedder(model_name: str):
+    return HashEmbedder() if model_name == "hash" else SentenceTransformerEmbedder(model_name)
+
+=== ./ctxsearch/stores/base.py ===
+"""The contract every vector backend implements. Scores are cosine similarity."""
+from typing import Protocol
+
+import numpy as np
+
+
+class VectorStore(Protocol):
+    def add(self, ids: list[int], vectors: np.ndarray) -> None: ...
+    def delete(self, ids: list[int]) -> None: ...
+    def search(self, vector: np.ndarray, k: int) -> list[tuple[int, float]]: ...
+    def count(self) -> int: ...
+    def persist(self) -> None: ...
+
+=== ./ctxsearch/stores/__init__.py ===
+from pathlib import Path
+
+
+def get_store(backend: str, directory: Path, dim: int):
+    """Imports are lazy so you only need the library for the backend you use."""
+    if backend == "chroma":
+        from .chroma_store import ChromaStore
+        return ChromaStore(directory / "chroma", dim)
+    if backend == "faiss":
+        from .faiss_store import FaissStore
+        return FaissStore(directory, dim)
+    raise ValueError(f"unknown backend {backend!r}")
+
+=== ./ctxsearch/stores/faiss_store.py ===
+from pathlib import Path
+
+import numpy as np
+
+
+class FaissStore:
+    """Exact (flat) inner-product index. Swap IndexFlatIP for HNSW/IVF when
+    the corpus outgrows brute-force search."""
+
+    def __init__(self, directory: Path, dim: int):
+        import faiss
+        # faiss-cpu and torch each bundle their own OpenMP runtime; on macOS a
+        # multi-threaded faiss search in the same process as torch segfaults.
+        # A flat single-query search gains nothing from threads anyway.
+        faiss.omp_set_num_threads(1)
+        self.faiss = faiss
+        directory.mkdir(parents=True, exist_ok=True)
+        self.path = directory / "index.faiss"
+        if self.path.exists():
+            self.index = faiss.read_index(str(self.path))
+        else:
+            self.index = faiss.IndexIDMap2(faiss.IndexFlatIP(dim))
+
+    def add(self, ids: list[int], vectors: np.ndarray) -> None:
+        self.index.add_with_ids(vectors.astype("float32"), np.asarray(ids, dtype="int64"))
+
+    def delete(self, ids: list[int]) -> None:
+        if ids:
+            self.index.remove_ids(np.asarray(ids, dtype="int64"))
+
+    def search(self, vector: np.ndarray, k: int) -> list[tuple[int, float]]:
+        k = min(k, self.count())
+        if k == 0:
+            return []
+        scores, ids = self.index.search(vector.reshape(1, -1).astype("float32"), k)
+        return [(int(i), float(s)) for i, s in zip(ids[0], scores[0]) if i != -1]
+
+    def count(self) -> int:
+        return self.index.ntotal
+
+    def persist(self) -> None:
+        self.faiss.write_index(self.index, str(self.path))
+
+=== ./ctxsearch/stores/chroma_store.py ===
+from pathlib import Path
+
+import numpy as np
+
+
+class ChromaStore:
+    def __init__(self, directory: Path, dim: int):
+        import chromadb
+        directory.mkdir(parents=True, exist_ok=True)
+        self.client = chromadb.PersistentClient(path=str(directory))
+        self.col = self.client.get_or_create_collection(
+            "chunks", metadata={"hnsw:space": "cosine"}
+        )
+
+    def add(self, ids: list[int], vectors: np.ndarray) -> None:
+        # We supply our own embeddings; Chroma's built-in embedder is not used.
+        self.col.add(ids=[str(i) for i in ids], embeddings=vectors.tolist())
+
+    def delete(self, ids: list[int]) -> None:
+        if ids:
+            self.col.delete(ids=[str(i) for i in ids])
+
+    def search(self, vector: np.ndarray, k: int) -> list[tuple[int, float]]:
+        k = min(k, self.count())
+        if k == 0:
+            return []
+        res = self.col.query(query_embeddings=[vector.tolist()], n_results=k)
+        # Chroma returns cosine distance; convert to similarity.
+        return [(int(i), 1.0 - float(d)) for i, d in zip(res["ids"][0], res["distances"][0])]
+
+    def count(self) -> int:
+        return self.col.count()
+
+    def persist(self) -> None:
+        pass  # PersistentClient writes to disk as it goes
+
+=== ./ctxsearch/chunk.py ===
+"""Fixed-size character chunks with overlap, cut at whitespace where possible."""
+
+
+def chunk_text(text: str, size: int = 1000, overlap: int = 150) -> list[str]:
+    if overlap >= size:
+        raise ValueError("chunk overlap must be smaller than chunk size")
+    text = " ".join(text.split())  # collapse whitespace and newlines
+    chunks, start = [], 0
+    while start < len(text):
+        end = min(start + size, len(text))
+        if end < len(text):
+            cut = text.rfind(" ", start + size // 2, end)
+            if cut != -1:
+                end = cut
+        piece = text[start:end].strip()
+        if piece:
+            chunks.append(piece)
+        if end >= len(text):
+            break
+        start = end - overlap
+    return chunks
+
+=== ./ctxsearch/metadata.py ===
+"""SQLite holds documents and chunk text; vector stores hold only ids + vectors."""
+import sqlite3
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS documents (
+    id     INTEGER PRIMARY KEY,
+    path   TEXT UNIQUE NOT NULL,
+    sha256 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chunks (
+    id     INTEGER PRIMARY KEY,
+    doc_id INTEGER NOT NULL REFERENCES documents(id),
+    ord    INTEGER NOT NULL,
+    text   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks(doc_id);
+"""
+
+
+class MetadataDB:
+    def __init__(self, path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript(SCHEMA)
+
+    def get_document(self, path: str):
+        return self.conn.execute("SELECT * FROM documents WHERE path = ?", (path,)).fetchone()
+
+    def all_paths(self) -> list[str]:
+        return [r["path"] for r in self.conn.execute("SELECT path FROM documents")]
+
+    def add_document(self, path: str, sha256: str, chunks: list[str]) -> list[int]:
+        """Insert a document and its chunks; return the new chunk ids."""
+        cur = self.conn.execute("INSERT INTO documents (path, sha256) VALUES (?, ?)", (path, sha256))
+        doc_id, ids = cur.lastrowid, []
+        for ord_, text in enumerate(chunks):
+            c = self.conn.execute(
+                "INSERT INTO chunks (doc_id, ord, text) VALUES (?, ?, ?)", (doc_id, ord_, text)
+            )
+            ids.append(c.lastrowid)
+        self.conn.commit()
+        return ids
+
+    def delete_document(self, path: str) -> list[int]:
+        """Remove a document; return the chunk ids to delete from the vector store."""
+        doc = self.get_document(path)
+        if doc is None:
+            return []
+        ids = [r["id"] for r in self.conn.execute("SELECT id FROM chunks WHERE doc_id = ?", (doc["id"],))]
+        self.conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc["id"],))
+        self.conn.execute("DELETE FROM documents WHERE id = ?", (doc["id"],))
+        self.conn.commit()
+        return ids
+
+    def get_chunks(self, ids: list[int]) -> dict[int, sqlite3.Row]:
+        if not ids:
+            return {}
+        marks = ",".join("?" * len(ids))
+        rows = self.conn.execute(
+            f"SELECT c.id, c.ord, c.text, d.path FROM chunks c "
+            f"JOIN documents d ON d.id = c.doc_id WHERE c.id IN ({marks})",
+            ids,
+        )
+        return {r["id"]: r for r in rows}
+
+    def counts(self) -> dict:
+        docs = self.conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+        chunks = self.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+        return {"documents": docs, "chunks": chunks}
+
+=== ./ctxsearch/cli.py ===
+"""python -m ctxsearch.cli ingest | search "query" [-k 5] | stats"""
+import argparse
+import json
+
+from .engine import Engine
+
+
+def main():
+    p = argparse.ArgumentParser(prog="ctxsearch")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("ingest")
+    sub.add_parser("stats")
+    s = sub.add_parser("search")
+    s.add_argument("query")
+    s.add_argument("-k", type=int, default=5)
+    args = p.parse_args()
+
+    engine = Engine()
+    if args.cmd == "ingest":
+        print(json.dumps(engine.ingest(), indent=2))
+    elif args.cmd == "stats":
+        print(json.dumps(engine.stats(), indent=2))
+    else:
+        for hit in engine.search(args.query, args.k):
+            print(f"[{hit['score']:.3f}] {hit['path']} (chunk {hit['chunk']})")
+            print(f"    {hit['text'][:200]}\n")
+
+
+if __name__ == "__main__":
+    main()
+
+=== ./ctxsearch/config.py ===
+"""All settings come from environment variables so nothing is hard-coded."""
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass(frozen=True)
+class Settings:
+    docs_dir: Path      # folder of source documents
+    data_dir: Path      # where indexes and metadata live
+    backend: str        # "chroma" or "faiss"
+    embed_model: str    # sentence-transformers model name, or "hash" for offline smoke tests
+    chunk_size: int     # characters per chunk
+    chunk_overlap: int  # characters shared between neighbouring chunks
+
+    @property
+    def store_dir(self) -> Path:
+        # Each backend keeps its own index and metadata, so you can ingest
+        # into both and compare them side by side.
+        return self.data_dir / self.backend
+
+
+def get_settings() -> Settings:
+    backend = os.getenv("CTX_BACKEND", "chroma").lower()
+    if backend not in ("chroma", "faiss"):
+        raise ValueError(f"CTX_BACKEND must be 'chroma' or 'faiss', got {backend!r}")
+    return Settings(
+        docs_dir=Path(os.getenv("CTX_DOCS_DIR", ROOT / "docs")),
+        data_dir=Path(os.getenv("CTX_DATA_DIR", ROOT / "data")),
+        backend=backend,
+        embed_model=os.getenv("CTX_EMBED_MODEL", "all-MiniLM-L6-v2"),
+        chunk_size=int(os.getenv("CTX_CHUNK_SIZE", "1000")),
+        chunk_overlap=int(os.getenv("CTX_CHUNK_OVERLAP", "150")),
+    )
+
+=== ./ctxsearch/__init__.py ===
+"""Minimal on-prem semantic search: extract -> chunk -> embed -> vector store."""
+
+=== ./ctxsearch/engine.py ===
+"""Wires the pieces together: one Engine per backend."""
+import hashlib
+from pathlib import Path
+
+from .chunk import chunk_text
+from .config import Settings, get_settings
+from .embed import get_embedder
+from .extract import extract_text, supported
+from .metadata import MetadataDB
+from .stores import get_store
+
+
+class Engine:
+    def __init__(self, settings: Settings | None = None):
+        self.s = settings or get_settings()
+        self.embedder = get_embedder(self.s.embed_model)
+        self.db = MetadataDB(self.s.store_dir / "meta.sqlite")
+        self.store = get_store(self.s.backend, self.s.store_dir, self.embedder.dim)
+
+    def ingest(self) -> dict:
+        """Index new and changed files; drop files that have been removed."""
+        stats = {"added": 0, "updated": 0, "unchanged": 0, "removed": 0, "skipped": 0}
+        seen = set()
+        for path in sorted(self.s.docs_dir.rglob("*")):
+            if not path.is_file() or not supported(path):
+                continue
+            key = str(path.relative_to(self.s.docs_dir))
+            seen.add(key)
+            sha = hashlib.sha256(path.read_bytes()).hexdigest()
+            existing = self.db.get_document(key)
+            if existing and existing["sha256"] == sha:
+                stats["unchanged"] += 1
+                continue
+            try:
+                chunks = chunk_text(extract_text(path), self.s.chunk_size, self.s.chunk_overlap)
+            except Exception as exc:  # one bad file should not stop the run
+                print(f"skip {key}: {exc}")
+                stats["skipped"] += 1
+                continue
+            if not chunks:  # e.g. a scanned PDF with no text layer
+                print(f"skip {key}: no extractable text")
+                stats["skipped"] += 1
+                continue
+            if existing:
+                self.store.delete(self.db.delete_document(key))
+            ids = self.db.add_document(key, sha, chunks)
+            self.store.add(ids, self.embedder.encode(chunks))
+            stats["updated" if existing else "added"] += 1
+        for key in set(self.db.all_paths()) - seen:
+            self.store.delete(self.db.delete_document(key))
+            stats["removed"] += 1
+        self.store.persist()
+        return stats
+
+    def search(self, query: str, k: int = 5) -> list[dict]:
+        hits = self.store.search(self.embedder.encode([query])[0], k)
+        rows = self.db.get_chunks([i for i, _ in hits])
+        return [
+            {"score": round(score, 4), "path": rows[i]["path"],
+             "chunk": rows[i]["ord"], "text": rows[i]["text"]}
+            for i, score in hits if i in rows
+        ]
+
+    def stats(self) -> dict:
+        return {"backend": self.s.backend, "embed_model": self.s.embed_model,
+                "vectors": self.store.count(), **self.db.counts()}
+
+=== ./ctxsearch/extract.py ===
+"""Turn a file into plain text. Add a new format by adding one function."""
+from pathlib import Path
+
+
+def _pdf(path: Path) -> str:
+    import pdfplumber
+    with pdfplumber.open(path) as pdf:
+        return "\n\n".join((page.extract_text() or "") for page in pdf.pages)
+
+
+def _docx(path: Path) -> str:
+    import docx
+    return "\n".join(p.text for p in docx.Document(str(path)).paragraphs)
+
+
+def _text(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="ignore")
+
+
+EXTRACTORS = {".pdf": _pdf, ".docx": _docx, ".txt": _text, ".md": _text}
+
+
+def supported(path: Path) -> bool:
+    return path.suffix.lower() in EXTRACTORS
+
+
+def extract_text(path: Path) -> str:
+    return EXTRACTORS[path.suffix.lower()](path)
+
+=== ./ctxsearch/api.py ===
+"""uvicorn ctxsearch.api:app --reload"""
+import os
+from functools import lru_cache
+
+from fastapi import FastAPI, Query
+from fastapi.middleware.cors import CORSMiddleware
+
+from .engine import Engine
+
+app = FastAPI(title="Context Search")
+
+# Only needed when a page on another origin calls the API directly (e.g. the
+# chat widget embedded in another app). Comma-separated, e.g.
+# CTX_CORS_ORIGINS=https://intranet.example.com,http://localhost:3000
+_origins = [o.strip() for o in os.getenv("CTX_CORS_ORIGINS", "").split(",") if o.strip()]
+if _origins:
+    app.add_middleware(CORSMiddleware, allow_origins=_origins,
+                       allow_methods=["GET", "POST"], allow_headers=["*"])
+
+
+@lru_cache
+def engine() -> Engine:
+    return Engine()
+
+
+# Plain `def` endpoints run in FastAPI's thread pool, so model inference
+# does not block the event loop.
+@app.get("/health")
+def health():
+    return engine().stats()
+
+
+@app.get("/search")
+def search(q: str = Query(..., min_length=1), k: int = Query(5, ge=1, le=50)):
+    return {"query": q, "results": engine().search(q, k)}
+
+
+@app.post("/ingest")
+def ingest():
+    return engine().ingest()
+
+=== ./web/nginx.conf ===
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    # /api/search -> ${CTX_API_UPSTREAM}/search
+    location /api/ {
+        proxy_pass ${CTX_API_UPSTREAM}/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 300s;   # POST /api/ingest can take a while
+    }
+
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    location / {
+        try_files $uri /index.html;
+    }
+}
+
+=== ./web/Dockerfile ===
+# Chat UI: build static files, serve them with nginx, and proxy /api to the API.
+FROM node:22-alpine AS build
+WORKDIR /web
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+# Leave unset to call the API through this container's /api proxy.
+ARG VITE_CTX_API_URL
+ENV VITE_CTX_API_URL=${VITE_CTX_API_URL}
+RUN npm run build
+
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=build /web/dist /usr/share/nginx/html
+# Where nginx forwards /api; the compose service name by default.
+ENV CTX_API_UPSTREAM=http://api:8000
+EXPOSE 80
+
+=== ./web/src/App.tsx ===
+import { useMemo } from "react";
+import { ChatWidget, contextSearchAdapter, mockAdapter } from "./chat";
+
+// VITE_CTX_API_URL is fixed at build time; the default "/api" is proxied to
+// the backend by Vite in dev and by nginx in Docker. URL options:
+// ?mock      try the UI with no backend running
+// ?floating  show the corner launcher instead of the full-page chat
+// `||`, not `??`: the Docker build passes an empty string when unset.
+const apiUrl = import.meta.env.VITE_CTX_API_URL || "/api";
+const params = new URLSearchParams(window.location.search);
+const useMock = params.has("mock");
+const floating = params.has("floating");
+
+export default function App() {
+  const adapter = useMemo(
+    () => (useMock ? mockAdapter() : contextSearchAdapter({ baseUrl: apiUrl, k: 5 })),
+    [],
+  );
+  return (
+    <main className="app">
+      <ChatWidget
+        adapter={adapter}
+        title="Context Search"
+        variant={floating ? "floating" : "inline"}
+        suggestions={[
+          "When does the client pay for Project Atlas?",
+          "How much parental leave do we get?",
+          "Why did checkout go down?",
+        ]}
+      />
+    </main>
+  );
+}
+
+=== ./web/src/main.tsx ===
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import "./app.css";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
+
+=== ./web/src/chat/adapters/contextSearch.ts ===
+import type { ChatAdapter, Reply } from "../types";
+
+export interface ContextSearchOptions {
+  /** Base URL of the Context Search API. Default "/api" (proxied in dev and in Docker). */
+  baseUrl?: string;
+  /** Number of passages to return, 1 to 50. Default 5. */
+  k?: number;
+  /** Hide hits scoring below this. Default 0 (show all). */
+  minScore?: number;
+}
+
+interface SearchHit {
+  score: number;
+  path: string;
+  chunk: number;
+  text: string;
+}
+
+/**
+ * Answers with the passages GET /search returns. It does not generate prose:
+ * the reply text is a one-line summary and the passages are the sources.
+ */
+export function contextSearchAdapter(options: ContextSearchOptions = {}): ChatAdapter {
+  const baseUrl = (options.baseUrl || "/api").replace(/\/$/, "");
+  const k = options.k ?? 5;
+  const minScore = options.minScore ?? 0;
+
+  return {
+    async send(text, _history, signal): Promise<Reply> {
+      const url = `${baseUrl}/search?q=${encodeURIComponent(text)}&k=${k}`;
+      const res = await fetch(url, { signal });
+      if (!res.ok) {
+        throw new Error(`Search failed (HTTP ${res.status})`);
+      }
+      if (!res.headers.get("content-type")?.includes("application/json")) {
+        // Usually a wrong baseUrl: the request reached a web page, not the API.
+        throw new Error(`Expected JSON from ${baseUrl}/search; check the API URL.`);
+      }
+      const body: { results: SearchHit[] } = await res.json();
+      const hits = body.results.filter((h) => h.score >= minScore);
+      if (hits.length === 0) {
+        return { text: "I couldn't find anything relevant in the documents." };
+      }
+      const files = new Set(hits.map((h) => h.path)).size;
+      return {
+        // Closest matches, best first; the score says how close each one is.
+        text: `Top ${hits.length} matching passage${hits.length === 1 ? "" : "s"} from ${files} document${files === 1 ? "" : "s"}, best first:`,
+        sources: hits.map((h) => ({
+          title: h.path,
+          detail: `chunk ${h.chunk}`,
+          snippet: h.text,
+          score: h.score,
+        })),
+      };
+    },
+  };
+}
+
+=== ./web/src/chat/adapters/mock.ts ===
+import type { ChatAdapter } from "../types";
+
+/** Echoes the question back after a short delay. For building UI without a backend. */
+export function mockAdapter(delayMs = 600): ChatAdapter {
+  return {
+    send(text, _history, signal) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () =>
+            resolve({
+              text: `You asked: "${text}"`,
+              sources: [{ title: "mock/example.md", snippet: "A sample passage from the mock adapter.", score: 0.9 }],
+            }),
+          delayMs,
+        );
+        signal.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    },
+  };
+}
+
+=== ./web/src/chat/index.ts ===
+// Everything a host app needs. Copy the chat/ folder into another React
+// project, or import from here.
+export { ChatWidget } from "./ChatWidget";
+export type { ChatWidgetProps } from "./ChatWidget";
+export { contextSearchAdapter } from "./adapters/contextSearch";
+export type { ContextSearchOptions } from "./adapters/contextSearch";
+export { mockAdapter } from "./adapters/mock";
+export type { ChatAdapter, Message, Reply, Source } from "./types";
+
+=== ./web/src/chat/types.ts ===
+/**
+ * The contract between the chat UI and whatever answers it.
+ *
+ * The widget knows nothing about Context Search: it hands the user's text
+ * (and the conversation so far) to an adapter and renders what comes back.
+ * To plug in a different backend (an LLM, a RAG service, a mock), write
+ * another object that implements ChatAdapter.
+ */
+
+export interface Source {
+  /** Where the passage came from, e.g. a file path or URL. */
+  title: string;
+  /** The matching passage. */
+  snippet: string;
+  /** Relevance, 0 to 1, if the backend provides one. */
+  score?: number;
+  /** Extra label shown next to the title, e.g. "chunk 2". */
+  detail?: string;
+}
+
+export interface Reply {
+  text: string;
+  sources?: Source[];
+}
+
+export interface Message {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  sources?: Source[];
+  error?: boolean;
+}
+
+export interface ChatAdapter {
+  /** Answer one user message. Throw to show an error bubble. */
+  send(text: string, history: Message[], signal: AbortSignal): Promise<Reply>;
+}
+
+=== ./web/src/chat/ChatWidget.tsx ===
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import type { ChatAdapter, Message, Source } from "./types";
+import "./ChatWidget.css";
+
+export interface ChatWidgetProps {
+  /** What answers the messages. See ./types.ts. */
+  adapter: ChatAdapter;
+  title?: string;
+  placeholder?: string;
+  /** First message shown in an empty conversation. */
+  welcome?: string;
+  /** Clickable example questions shown in an empty conversation. */
+  suggestions?: string[];
+  /** "inline" fills its container; "floating" is a launcher button in the corner. */
+  variant?: "inline" | "floating";
+  className?: string;
+}
+
+let nextId = 0;
+const newId = () => `m${++nextId}`;
+
+export function ChatWidget({
+  adapter,
+  title = "Ask the documents",
+  placeholder = "Ask a question…",
+  welcome = "Ask me anything about the documents in the index.",
+  suggestions = [],
+  variant = "inline",
+  className = "",
+}: ChatWidgetProps) {
+  const [open, setOpen] = useState(variant === "inline");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Cancel an in-flight request if the widget goes away.
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages, pending]);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  async function send(text: string) {
+    const question = text.trim();
+    if (!question || pending) return;
+    const userMsg: Message = { id: newId(), role: "user", text: question };
+    const history = [...messages, userMsg];
+    setMessages(history);
+    setDraft("");
+    setPending(true);
+    inputRef.current?.focus(); // e.g. after clicking a suggestion
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const reply = await adapter.send(question, history, controller.signal);
+      if (controller.signal.aborted) return; // cleared while waiting
+      setMessages((m) => [...m, { id: newId(), role: "assistant", ...reply }]);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      const text = err instanceof Error ? err.message : "Something went wrong.";
+      setMessages((m) => [...m, { id: newId(), role: "assistant", text, error: true }]);
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setPending(false);
+      }
+    }
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void send(draft);
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    // Enter sends; Shift+Enter adds a new line.
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void send(draft);
+    }
+  }
+
+  function clear() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setPending(false);
+    setMessages([]);
+  }
+
+  if (variant === "floating" && !open) {
+    return (
+      <button className={`csc-launcher ${className}`} onClick={() => setOpen(true)} aria-label={`Open ${title}`}>
+        <ChatIcon />
+      </button>
+    );
+  }
+
+  return (
+    <section className={`csc csc--${variant} ${className}`} aria-label={title}>
+      <header className="csc-header">
+        <h2>{title}</h2>
+        <div className="csc-header-actions">
+          {messages.length > 0 && (
+            <button type="button" onClick={clear} className="csc-text-btn">
+              Clear
+            </button>
+          )}
+          {variant === "floating" && (
+            <button type="button" onClick={() => setOpen(false)} className="csc-icon-btn" aria-label="Close chat">
+              ×
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="csc-messages" ref={listRef} aria-live="polite">
+        {messages.length === 0 && (
+          <div className="csc-empty">
+            <p>{welcome}</p>
+            {suggestions.length > 0 && (
+              <div className="csc-suggestions">
+                {suggestions.map((s) => (
+                  <button key={s} type="button" onClick={() => void send(s)}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {messages.map((m) => (
+          <div key={m.id} className={`csc-msg csc-msg--${m.role}${m.error ? " csc-msg--error" : ""}`}>
+            <p>{m.text}</p>
+            {m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
+          </div>
+        ))}
+        {pending && (
+          <div className="csc-msg csc-msg--assistant csc-typing" aria-label="Searching">
+            <span /><span /><span />
+          </div>
+        )}
+      </div>
+
+      <form className="csc-input" onSubmit={onSubmit}>
+        <textarea
+          ref={inputRef}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder}
+          rows={1}
+          aria-label="Message"
+        />
+        <button type="submit" disabled={pending || !draft.trim()}>
+          Send
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function Sources({ sources }: { sources: Source[] }) {
+  return (
+    <ol className="csc-sources">
+      {sources.map((s, i) => (
+        <li key={i}>
+          <details>
+            <summary>
+              <span className="csc-source-title">{s.title}</span>
+              {s.detail && <span className="csc-source-detail">{s.detail}</span>}
+              {s.score !== undefined && <span className="csc-score">{Math.round(s.score * 100)}%</span>}
+            </summary>
+            <p>{s.snippet}</p>
+          </details>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function ChatIcon() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
+=== ./web/src/chat/ChatWidget.css ===
+/*
+ * Every class is prefixed csc- so the widget can be dropped into another app
+ * without clashing. Theme it by overriding these variables on .csc or a parent.
+ */
+.csc,
+.csc-launcher {
+  --csc-accent: #2f5bd3;
+  --csc-accent-text: #ffffff;
+  --csc-bg: #ffffff;
+  --csc-surface: #f3f4f7;
+  --csc-border: #dfe2e8;
+  --csc-text: #1c1f26;
+  --csc-muted: #646b78;
+  --csc-error: #b42318;
+  --csc-radius: 12px;
+  --csc-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--csc-font);
+}
+
+@media (prefers-color-scheme: dark) {
+  .csc,
+  .csc-launcher {
+    --csc-accent: #7c9cf5;
+    --csc-accent-text: #10131a;
+    --csc-bg: #171a21;
+    --csc-surface: #232731;
+    --csc-border: #343947;
+    --csc-text: #e8eaf0;
+    --csc-muted: #9aa1ae;
+    --csc-error: #ff8a80;
+  }
+}
+
+.csc {
+  display: flex;
+  flex-direction: column;
+  background: var(--csc-bg);
+  color: var(--csc-text);
+  border: 1px solid var(--csc-border);
+  border-radius: var(--csc-radius);
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.csc *,
+.csc *::before,
+.csc *::after {
+  box-sizing: border-box;
+}
+
+.csc--inline {
+  height: 100%;
+  min-height: 420px;
+}
+.csc--floating {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: min(400px, calc(100vw - 32px));
+  height: min(600px, calc(100vh - 48px));
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+  z-index: 1000;
+}
+
+.csc-launcher {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 50%;
+  background: var(--csc-accent);
+  color: var(--csc-accent-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
+  z-index: 1000;
+}
+
+.csc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--csc-border);
+}
+.csc-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.csc-header-actions {
+  display: flex;
+  gap: 4px;
+}
+.csc-text-btn,
+.csc-icon-btn {
+  background: none;
+  border: none;
+  color: var(--csc-muted);
+  cursor: pointer;
+  font: inherit;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.csc-icon-btn {
+  font-size: 20px;
+  line-height: 1;
+}
+.csc-text-btn:hover,
+.csc-icon-btn:hover {
+  background: var(--csc-surface);
+  color: var(--csc-text);
+}
+
+.csc-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.csc-empty {
+  margin: auto 0;
+  text-align: center;
+  color: var(--csc-muted);
+}
+.csc-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.csc-suggestions button {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--csc-border);
+  background: var(--csc-bg);
+  color: var(--csc-text);
+  cursor: pointer;
+}
+.csc-suggestions button:hover {
+  border-color: var(--csc-accent);
+}
+
+.csc-msg {
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: var(--csc-radius);
+  overflow-wrap: anywhere;
+}
+.csc-msg p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.csc-msg--user {
+  align-self: flex-end;
+  background: var(--csc-accent);
+  color: var(--csc-accent-text);
+  border-bottom-right-radius: 4px;
+}
+.csc-msg--assistant {
+  align-self: flex-start;
+  background: var(--csc-surface);
+  border-bottom-left-radius: 4px;
+}
+.csc-msg--error {
+  color: var(--csc-error);
+}
+
+.csc-sources {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.csc-sources details {
+  background: var(--csc-bg);
+  border: 1px solid var(--csc-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.csc-sources summary {
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+.csc-source-title {
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csc-source-detail {
+  color: var(--csc-muted);
+  white-space: nowrap;
+}
+.csc-score {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--csc-muted);
+  font-variant-numeric: tabular-nums;
+}
+.csc-sources details p {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--csc-muted);
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.csc-typing {
+  display: flex;
+  gap: 4px;
+  padding: 14px;
+}
+.csc-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--csc-muted);
+  animation: csc-bounce 1.2s infinite ease-in-out;
+}
+.csc-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.csc-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes csc-bounce {
+  0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .csc-typing span {
+    animation: none;
+  }
+}
+
+.csc-input {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--csc-border);
+}
+.csc-input textarea {
+  flex: 1;
+  resize: none;
+  font: inherit;
+  color: var(--csc-text);
+  background: var(--csc-surface);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 9px 12px;
+  max-height: 120px;
+  field-sizing: content;
+}
+.csc-input textarea:focus {
+  outline: none;
+  border-color: var(--csc-accent);
+}
+.csc-input button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0 16px;
+  border: none;
+  border-radius: 8px;
+  background: var(--csc-accent);
+  color: var(--csc-accent-text);
+  cursor: pointer;
+}
+.csc-input button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+=== ./web/src/app.css ===
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: #eef0f4;
+}
+@media (prefers-color-scheme: dark) {
+  body {
+    background: #0e1015;
+  }
+}
+.app {
+  height: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  box-sizing: border-box;
+}
+
+=== ./web/package.json ===
+{
+  "name": "context-search-chat",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}
+
+=== ./web/vite.config.ts ===
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+// In development, /api is proxied to the FastAPI server so the browser sees
+// one origin and no CORS setup is needed. Override with CTX_API_URL.
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    proxy: {
+      "/api": {
+        target: process.env.CTX_API_URL ?? "http://localhost:8000",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, ""),
+      },
+    },
+  },
+});
+
+=== ./web/tsconfig.json ===
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src"]
+}
+
+=== ./docker-compose.yml ===
+# docker compose up --build   ->   chat UI on http://localhost:8080
+services:
+  api:
+    build: .
+    environment:
+      CTX_BACKEND: ${CTX_BACKEND:-chroma}
+      CTX_CORS_ORIGINS: ${CTX_CORS_ORIGINS:-}
+    volumes:
+      - ./docs:/app/docs:ro       # your documents, indexed on start
+      - ctx-data:/app/data        # the index, kept between restarts
+    ports:
+      - "127.0.0.1:8000:8000"     # API, for curl and other clients
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 30s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${CTX_WEB_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  ctx-data:
+
+=== ./tests/eval_queries.py ===
+"""Score search quality against docs/samples.
+
+    python -m ctxsearch.cli ingest
+    python tests/eval_queries.py            # uses CTX_BACKEND / CTX_EMBED_MODEL
+
+Each query names the file that should come back. "paraphrase" queries share
+almost no words with the answer, so they only pass with a real semantic model
+(they are expected to fail with CTX_EMBED_MODEL=hash).
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from ctxsearch.engine import Engine  # noqa: E402
+
+CASES = [
+    # (query, expected file, kind)
+    ("payment schedule for project Atlas", "atlas_contract.md", "keyword"),
+    ("when do we get paid and how many days does the client have", "atlas_contract.md", "paraphrase"),
+    ("how much notice to cancel the contract", "atlas_contract.md", "paraphrase"),
+    ("how many vacation days do I get", "leave_policy.md", "keyword"),
+    ("time off after having a baby", "leave_policy.md", "paraphrase"),
+    ("why did checkout go down", "db_outage_postmortem.md", "keyword"),
+    ("too many workers exhausted the database connections", "db_outage_postmortem.md", "paraphrase"),
+    ("where do I park at the new office", "office_move.txt", "keyword"),
+    ("which building are we moving to", "office_move.txt", "paraphrase"),
+    ("how do I connect to internal tools from home", "laptop_onboarding.txt", "keyword"),
+    ("first day computer setup", "laptop_onboarding.txt", "paraphrase"),
+    ("dependence on a single big customer", "quarterly_review.md", "paraphrase"),
+    ("what are the goals for next quarter", "quarterly_review.md", "keyword"),
+]
+
+
+def main(k: int = 3) -> int:
+    engine = Engine()
+    print(f"backend={engine.s.backend} model={engine.s.embed_model}\n")
+    top1 = topk = 0
+    for query, expected, kind in CASES:
+        paths = [Path(h["path"]).name for h in engine.search(query, k)]
+        hit1 = bool(paths) and paths[0] == expected
+        hitk = expected in paths
+        top1 += hit1
+        topk += hitk
+        mark = "PASS" if hit1 else ("top-%d" % k if hitk else "FAIL")
+        print(f"{mark:6} [{kind:10}] {query!r}\n       expected {expected}, got {paths}")
+    n = len(CASES)
+    print(f"\nhit@1 {top1}/{n}   hit@{k} {topk}/{n}")
+    return 0 if topk == n else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
+=== ./README.md ===
+# context_search
+
+A minimal, fully local semantic search over a folder of documents.
+Same pipeline, two interchangeable vector backends (Chroma and FAISS), with a
+command line, an HTTP API, and a React chat UI that can be embedded in other apps.
+
+    docs/ -> extract (pdf, docx, txt, md) -> chunk -> embed -> Chroma | FAISS
+                                              chunk text + file paths -> SQLite
+
+## Setup
+
+Requires Python 3.10+ (tested on 3.12, macOS).
+
+    git clone https://github.com/ottlin/context_search.git
+    cd context_search
+    python3 -m venv .venv && source .venv/bin/activate
+    pip install -r requirements.txt
+
+The first run downloads the `all-MiniLM-L6-v2` embedding model (about 90 MB)
+once; after that everything runs offline. Run all commands below from the
+repo root with the virtualenv active.
+
+## Usage
+
+### 1. Add documents
+
+Copy `.pdf`, `.docx`, `.txt` or `.md` files into `docs/`; subfolders are fine.
+Other file types are ignored. `docs/samples/` already has six sample files,
+so you can try everything below straight after setup.
+
+### 2. Build the index
+
+    python -m ctxsearch.cli ingest
+
+    {"added": 6, "updated": 0, "unchanged": 0, "removed": 0, "skipped": 0}
+
+Run it again whenever `docs/` changes. It is incremental: unchanged files are
+skipped, edited files are re-indexed, and deleted files are dropped from the
+index. Files with no extractable text (empty files, scanned PDFs) are reported
+as `skipped`.
+
+### 3. Search from the command line
+
+    python -m ctxsearch.cli search "time off after having a baby" -k 3
+
+    [0.395] samples/leave_policy.md (chunk 0)
+        # Leave Policy Full-time employees get 20 days of paid vacation per ...
+
+Each hit shows the similarity score (higher is closer, max 1.0), the file,
+which chunk of the file matched, and the first 200 characters of that chunk.
+Queries are matched on meaning, so they need not share words with the text.
+
+    python -m ctxsearch.cli stats     # backend, model, document/chunk counts
+
+### 4. Search over HTTP
+
+    uvicorn ctxsearch.api:app --reload          # http://localhost:8000
+
+| Method | Path                    | Returns                                      |
+|--------|-------------------------|----------------------------------------------|
+| GET    | `/health`               | Backend, model and index counts              |
+| GET    | `/search?q=...&k=5`     | Top `k` hits (1 to 50) with score, path, chunk, text |
+| POST   | `/ingest`               | Re-index `docs/`; same counts as the CLI     |
+
+    curl "localhost:8000/search?q=parental%20leave&k=2"
+
+    {"query": "parental leave",
+     "results": [{"score": 0.5732, "path": "samples/leave_policy.md",
+                  "chunk": 0, "text": "# Leave Policy ..."}, ...]}
+
+An empty `q` or a `k` above 50 returns HTTP 422. Interactive docs are at
+`http://localhost:8000/docs`.
+
+### 5. Search in the browser
+
+    streamlit run ui.py                         # http://localhost:8501
+
+Type a question, pick how many results to show, and expand a hit to read the
+matching text. The sidebar button re-ingests `docs/`.
+
+### 6. Chat in the browser (React)
+
+Needs Node 20+. With the API from step 4 running:
+
+    cd web
+    npm install
+    npm run dev                                 # http://localhost:5173
+
+Ask a question or click a suggestion. Each answer lists the matching passages
+with file, chunk and score; click one to read it. Enter sends, Shift+Enter
+adds a new line. URL options: `?mock` tries the UI with no API running, and
+`?floating` shows the corner-button version of the widget.
+
+The dev server forwards `/api/*` to `http://localhost:8000`; set
+`CTX_API_URL=http://host:port` before `npm run dev` to point it elsewhere.
+
+## Chat widget: embedding it in another app
+
+`web/src/chat/` is self-contained: copy the folder into any React 18+ app.
+
+    import { ChatWidget, contextSearchAdapter } from "./chat";
+
+    <ChatWidget
+      adapter={contextSearchAdapter({ baseUrl: "https://search.example.com", k: 5 })}
+      title="Ask HR"
+      variant="floating"          // corner button that opens a panel; "inline" fills its parent
+      suggestions={["How much parental leave do we get?"]}
+    />
+
+| Prop          | Default                | Meaning                                    |
+|---------------|------------------------|--------------------------------------------|
+| `adapter`     | required               | What answers the messages (see below)      |
+| `variant`     | `"inline"`             | `"inline"` or `"floating"`                 |
+| `title`       | `"Ask the documents"`  | Header text                                |
+| `placeholder` | `"Ask a question…"`    | Input placeholder                          |
+| `welcome`     | short intro            | Shown while the conversation is empty      |
+| `suggestions` | `[]`                   | Clickable example questions                |
+| `className`   | `""`                   | Extra class on the root element            |
+
+`contextSearchAdapter` options: `baseUrl` (default `/api`), `k` (results,
+default 5) and `minScore` (hide hits below a score, default 0). There is no
+good universal `minScore`: on the samples, some wrong files score 0.37 while
+some right passages score under 0.1, so tune it on your own documents.
+
+**Plugging in a different backend.** The widget only talks to a `ChatAdapter`
+(`web/src/chat/types.ts`):
+
+    interface ChatAdapter {
+      send(text: string, history: Message[], signal: AbortSignal): Promise<Reply>;
+    }
+    // Reply = { text: string; sources?: { title, snippet, score?, detail? }[] }
+
+Return a `Reply` to show an answer, throw to show an error. `history` is the
+conversation so far, for backends that need context (an LLM, for example), and
+`signal` fires when the user clears the chat. `mockAdapter()` is a working
+example in a dozen lines.
+
+**Theming.** All classes start with `csc-`, so they will not clash with the
+host app. Override the CSS variables on `.csc` (and `.csc-launcher` for the
+floating button), e.g. `.csc { --csc-accent: #0a7d55; --csc-radius: 4px; }`.
+Dark mode follows the system setting.
+
+**Calling the API from another origin.** If the host page is not served from
+the same origin as the API, allow it with `CTX_CORS_ORIGINS` (below).
+
+## Deploy with Docker
+
+    docker compose up --build -d
+
+| URL                     | What                                     |
+|-------------------------|------------------------------------------|
+| `http://localhost:8080` | Chat UI (nginx; `/api/*` goes to the API) |
+| `http://localhost:8000` | API directly (bound to localhost only)    |
+
+- **Documents:** `./docs` is mounted read-only and indexed every time the API
+  container starts. After changing documents, run
+  `docker compose restart api` or `curl -X POST localhost:8080/api/ingest`.
+- **Index:** kept in the `ctx-data` volume, so restarts only re-index changed
+  files. `docker compose down -v` deletes it.
+- **Model:** baked into the API image at build time, so containers need no
+  internet. To use another model: `docker compose build --build-arg CTX_EMBED_MODEL=<name> api`,
+  then `docker compose down -v` and start again (a new model needs a new index).
+- **Settings:** `CTX_BACKEND`, `CTX_CORS_ORIGINS` and `CTX_WEB_PORT` (default
+  8080) are read from your shell or a `.env` file next to `docker-compose.yml`.
+- **Logs:** `docker compose logs -f api`.
+
+The API image is about 3.3 GB (CPU-only PyTorch plus the model); the first build
+takes several minutes. The UI image is a small nginx image.
+
+Deploying the two images separately: run the API image with your documents
+mounted at `/app/docs` and a volume at `/app/data`, and set `CTX_API_UPSTREAM`
+on the web image to the API's URL (default `http://api:8000`).
+
+There is no authentication. Put both behind your own login or VPN before
+exposing them beyond your machine or network.
+
+## Settings (environment variables)
+
+| Variable            | Default            | Meaning                                  |
+|---------------------|--------------------|------------------------------------------|
+| `CTX_BACKEND`       | `chroma`           | `chroma` or `faiss`                      |
+| `CTX_DOCS_DIR`      | `./docs`           | Source documents                         |
+| `CTX_DATA_DIR`      | `./data`           | Indexes and metadata                     |
+| `CTX_EMBED_MODEL`   | `all-MiniLM-L6-v2` | Any sentence-transformers model, or `hash` |
+| `CTX_CHUNK_SIZE`    | `1000`             | Characters per chunk                     |
+| `CTX_CHUNK_OVERLAP` | `150`              | Characters of overlap                    |
+| `CTX_CORS_ORIGINS`  | (none)             | Comma-separated origins allowed to call the API from a browser |
+
+Each backend keeps its own index under `data/<backend>/`, so to compare them:
+
+    CTX_BACKEND=chroma python -m ctxsearch.cli ingest
+    CTX_BACKEND=faiss  python -m ctxsearch.cli ingest
+    CTX_BACKEND=faiss  python -m ctxsearch.cli search "..."
+
+`CTX_EMBED_MODEL=hash` is a keyword-hashing stand-in for testing the pipeline
+without a model download. It is not semantic.
+
+If you change the embedding model or chunk settings, delete `data/` and
+ingest again: vectors from different models cannot share an index.
+
+## Testing
+
+`docs/samples/` holds six small documents (a contract, a leave policy, an
+outage postmortem, an office move notice, an IT onboarding note, and a long
+quarterly review that splits into several chunks). `tests/eval_queries.py`
+runs 13 queries against them and checks that the right file comes back.
+
+### 1. Smoke test, no model download
+
+    rm -rf data
+    CTX_EMBED_MODEL=hash python -m ctxsearch.cli ingest   # expect "added": 6
+    CTX_EMBED_MODEL=hash python -m ctxsearch.cli search "parking new office"
+    CTX_EMBED_MODEL=hash python tests/eval_queries.py
+
+This only proves the pipeline runs: expect about 3/13 at rank 1 and 6/13 in
+the top 3. `hash` matches individual words, not meaning, so low scores here
+are normal.
+
+### 2. Semantic quality
+
+    rm -rf data
+    python -m ctxsearch.cli ingest
+    python tests/eval_queries.py
+
+Expected with `all-MiniLM-L6-v2`: hit@1 12/13, hit@3 13/13 on both backends.
+The one miss at rank 1 is "dependence on a single big customer": its answer is
+in the middle of the long quarterly review and comes back third. Queries to try by hand:
+
+| Query                                                  | Should return             |
+|--------------------------------------------------------|---------------------------|
+| `when do we get paid and how many days does the client have` | `atlas_contract.md`  |
+| `time off after having a baby`                         | `leave_policy.md`         |
+| `too many workers exhausted the database connections`  | `db_outage_postmortem.md` |
+| `which building are we moving to`                      | `office_move.txt`         |
+| `dependence on a single big customer`                  | `quarterly_review.md` (the Risks chunk, not chunk 0) |
+
+### 3. Compare backends
+
+    CTX_BACKEND=chroma python -m ctxsearch.cli ingest
+    CTX_BACKEND=faiss  python -m ctxsearch.cli ingest
+    CTX_BACKEND=chroma python tests/eval_queries.py
+    CTX_BACKEND=faiss  python tests/eval_queries.py
+
+Both should return the same files, with near-identical scores.
+
+### 4. Incremental ingest
+
+    python -m ctxsearch.cli ingest            # "unchanged": 6
+    echo "Bonus: 2 extra wellness days per year." >> docs/samples/leave_policy.md
+    python -m ctxsearch.cli ingest            # "updated": 1
+    python -m ctxsearch.cli search "wellness days"
+    mv docs/samples/office_move.txt /tmp/
+    python -m ctxsearch.cli ingest            # "removed": 1, then `stats` shows 5 documents
+    mv /tmp/office_move.txt docs/samples/ && python -m ctxsearch.cli ingest   # "added": 1
+
+Revert the `leave_policy.md` edit afterwards.
+
+### 5. API and UI
+
+    uvicorn ctxsearch.api:app --reload
+    curl localhost:8000/health
+    curl "localhost:8000/search?q=parental%20leave&k=3"
+    curl "localhost:8000/search?q="            # 422: empty query rejected
+    curl "localhost:8000/search?q=x&k=100"     # 422: k is capped at 50
+    curl -X POST localhost:8000/ingest
+
+    streamlit run ui.py                        # search, and try "Re-ingest docs folder"
+
+### 6. Edge cases
+
+- Put an empty `.txt` file in `docs/` → it shows up as `"skipped"`.
+- A scanned PDF with no text layer → also skipped (no OCR yet).
+- An unsupported file such as `.png` → ignored, not counted.
+- Add a `.pdf` and a `.docx` of your own to check those extractors.
+
+## Layout
+
+    ctxsearch/
+      config.py      settings from env vars
+      extract.py     file -> text (one function per format)
+      chunk.py       text -> overlapping chunks
+      embed.py       chunks -> normalised vectors
+      metadata.py    SQLite: documents and chunk text
+      stores/        base.py (interface), chroma_store.py, faiss_store.py
+      engine.py      ingest() and search(), ties it all together
+      cli.py         command line
+      api.py         FastAPI
+    ui.py            Streamlit
+    web/             React chat UI (Vite + TypeScript)
+      src/chat/      the embeddable widget: ChatWidget, types, adapters/
+      src/App.tsx    demo page that uses it
+      Dockerfile, nginx.conf
+    Dockerfile       API image
+    docker-compose.yml  API + chat UI
+    docs/samples/    sample documents for testing
+    tests/eval_queries.py  scores search results against docs/samples
+
+## Not included yet
+
+Authentication, per-user document permissions, OCR for scanned PDFs, email
+(.eml/.pst) parsing, summarisation, keyword/hybrid search, and re-ranking.
+
+=== ./ui.py ===
+"""streamlit run ui.py"""
+import streamlit as st
+
+from ctxsearch.engine import Engine
+
+
+@st.cache_resource
+def engine() -> Engine:
+    return Engine()
+
+
+st.title("Context Search")
+info = engine().stats()
+st.caption(f"{info['backend']} · {info['embed_model']} · "
+           f"{info['documents']} documents · {info['chunks']} chunks")
+
+if st.sidebar.button("Re-ingest docs folder"):
+    st.sidebar.json(engine().ingest())
+
+query = st.text_input("Ask something about your documents")
+k = st.slider("Results", 1, 20, 5)
+
+if query:
+    for hit in engine().search(query, k):
+        with st.expander(f"{hit['score']:.3f} · {hit['path']} (chunk {hit['chunk']})"):
+            st.write(hit["text"])
+

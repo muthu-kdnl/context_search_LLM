@@ -1,0 +1,8 @@
+New starter IT setup
+
+1. Sign in to your laptop with the temporary password from your welcome email.
+2. Enrol in single sign-on and set up the authenticator app on your phone.
+3. Install the VPN client from the self-service portal; you need it to reach
+   internal tools from home.
+4. Request access to code repositories through the access request form; your
+   manager approves it.
