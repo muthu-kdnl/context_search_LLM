@@ -1,6 +1,7 @@
 """uvicorn ctxsearch.api:app --reload"""
 import os
 from functools import lru_cache
+import threading
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -13,7 +14,15 @@ from .extract import supported
 from .llm import OllamaClient
 from .rag import answer_question
 
-app = FastAPI(title="Context Search")
+_debug = os.getenv("CTX_DEBUG") == "1"
+app = FastAPI(
+    title="Context Search",
+    docs_url="/docs" if _debug else None,
+    redoc_url="/redoc" if _debug else None,
+)
+_chat_semaphore = threading.Semaphore(
+    int(os.getenv("CTX_MAX_CONCURRENT_CHAT", "4"))
+)
 
 # Only needed when a page on another origin calls the API directly (e.g. the
 # chat widget embedded in another app). Comma-separated, e.g.
@@ -36,13 +45,13 @@ def llm_client() -> OllamaClient:
 
 class HistoryMessage(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(..., max_length=2000)
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=1)
+    message: str = Field(..., min_length=1, max_length=500)
     k: int = Field(5, ge=1, le=50)
-    history: list[HistoryMessage] = Field(default_factory=list)
+    history: list[HistoryMessage] = Field(default_factory=list, max_length=10)
 
 
 # Plain `def` endpoints run in FastAPI's thread pool, so model inference
@@ -64,25 +73,33 @@ def ingest():
 
 @app.post("/chat")
 def chat(req: ChatRequest):
-    return answer_question(
-        req.message,
-        engine(),
-        llm_client(),
-        req.k,
-        history=[m.model_dump() for m in req.history],
-    )
+    if not _chat_semaphore.acquire(timeout=2.0):
+        raise HTTPException(status_code=429, detail="Too many concurrent chat requests")
+    try:
+        return answer_question(
+            req.message,
+            engine(),
+            llm_client(),
+            req.k,
+            history=[m.model_dump() for m in req.history],
+        )
+    finally:
+        _chat_semaphore.release()
 
 
 @app.get("/files/{file_path:path}")
 def files(file_path: str):
     docs_dir = engine().s.docs_dir.resolve()
-    candidate = (docs_dir / file_path).resolve()
+    candidate = docs_dir / file_path
+    if candidate.is_symlink():
+        raise HTTPException(status_code=403, detail="Symlink files are not allowed")
+    resolved = candidate.resolve()
     try:
-        candidate.relative_to(docs_dir)
+        resolved.relative_to(docs_dir)
     except ValueError:
         raise HTTPException(status_code=403, detail="File is outside the documents directory")
-    if candidate == docs_dir:
+    if resolved == docs_dir:
         raise HTTPException(status_code=403, detail="File is outside the documents directory")
-    if not candidate.is_file() or not supported(candidate):
+    if not resolved.is_file() or not supported(resolved):
         raise HTTPException(status_code=404, detail="File not found")
-    return FileResponse(candidate)
+    return FileResponse(resolved)

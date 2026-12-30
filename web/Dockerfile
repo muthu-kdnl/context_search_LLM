@@ -10,8 +10,9 @@ ENV VITE_CTX_API_URL=${VITE_CTX_API_URL}
 RUN npm run build
 
 FROM nginx:1.27-alpine
-COPY nginx.conf /etc/nginx/templates/default.conf.template
+COPY nginx.conf /etc/nginx/nginx.conf.template
 COPY --from=build /web/dist /usr/share/nginx/html
 # Where nginx forwards /api; the compose service name by default.
 ENV CTX_API_UPSTREAM=http://api:8000
 EXPOSE 80
+ENTRYPOINT ["/bin/sh", "-c", "envsubst '${CTX_API_UPSTREAM}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf && exec nginx -g 'daemon off;'"]
