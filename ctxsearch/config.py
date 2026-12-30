@@ -16,6 +16,7 @@ class Settings:
     chunk_overlap: int  # characters shared between neighbouring chunks
     llm_base_url: str   # Ollama server base URL
     llm_model: str      # Ollama model name
+    min_score: float    # minimum semantic-search score accepted by RAG
 
     @property
     def store_dir(self) -> Path:
@@ -37,4 +38,5 @@ def get_settings() -> Settings:
         chunk_overlap=int(os.getenv("CTX_CHUNK_OVERLAP", "150")),
         llm_base_url=os.getenv("CTX_LLM_BASE_URL", "http://localhost:11434"),
         llm_model=os.getenv("CTX_LLM_MODEL", "llama3.2:3b"),
+        min_score=float(os.getenv("CTX_MIN_SCORE", "0.30")),
     )

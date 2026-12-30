@@ -5,9 +5,12 @@ from functools import lru_cache
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from .engine import Engine
 from .extract import supported
+from .llm import OllamaClient
+from .rag import answer_question
 
 app = FastAPI(title="Context Search")
 
@@ -25,6 +28,16 @@ def engine() -> Engine:
     return Engine()
 
 
+@lru_cache
+def llm_client() -> OllamaClient:
+    return OllamaClient(engine().s.llm_base_url, engine().s.llm_model)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+    k: int = Field(5, ge=1, le=50)
+
+
 # Plain `def` endpoints run in FastAPI's thread pool, so model inference
 # does not block the event loop.
 @app.get("/health")
@@ -40,6 +53,11 @@ def search(q: str = Query(..., min_length=1), k: int = Query(5, ge=1, le=50)):
 @app.post("/ingest")
 def ingest():
     return engine().ingest()
+
+
+@app.post("/chat")
+def chat(req: ChatRequest):
+    return answer_question(req.message, engine(), llm_client(), req.k)
 
 
 @app.get("/files/{file_path:path}")
