@@ -17,17 +17,51 @@ Rules:
 "I couldn't find anything related to that in the internal documents. Please reach out to the concerned department for assistance."
 3. Be concise, clear, and write in plain English. Cite the source file name when helpful."""
 
+_REWRITE_SYSTEM_PROMPT = (
+    "Rewrite the user's latest question into a standalone search query using the "
+    "conversation history to resolve pronouns like 'it', 'that', or 'they'. Do NOT "
+    "answer the question. Return ONLY the rewritten query text."
+)
+
+
+def rewrite_query(
+    question: str,
+    history: list[dict[str, str]],
+    llm: OllamaClient,
+) -> str:
+    if not history:
+        return question
+    recent = history[-6:]
+    formatted_history = "\n".join(
+        f"{message['role']}: {message['content']}" for message in recent
+    )
+    user_content = formatted_history + "\nLatest question: " + question
+    try:
+        rewritten = llm.chat(
+            messages=[
+                {"role": "system", "content": _REWRITE_SYSTEM_PROMPT},
+                {"role": "user", "content": user_content},
+            ],
+            temperature=0.0,
+            num_predict=64,
+        ).strip()
+    except Exception:
+        return question
+    return rewritten or question
+
 
 def answer_question(
     question: str,
     engine: Engine,
     llm: OllamaClient,
     k: int = 5,
+    history: list[dict[str, str]] | None = None,
 ) -> dict:
     if classify_intent(question, llm) == "GREETING":
         return {"answer": GREETING_REPLY, "sources": [], "intent": "GREETING"}
 
-    hits = engine.search(question, k)
+    search_query = rewrite_query(question, history or [], llm)
+    hits = engine.search(search_query, k)
     filtered_hits = [h for h in hits if h["score"] >= engine.s.min_score]
     if not filtered_hits:
         return {"answer": FALLBACK_REPLY, "sources": [], "intent": "QUESTION"}
@@ -40,7 +74,7 @@ def answer_question(
         "Internal document excerpts:\n"
         + "\n\n".join(context_parts)
         + "\n\nUser question:\n"
-        + question
+        + search_query
     )
     answer = llm.chat(
         messages=[
@@ -61,4 +95,9 @@ def answer_question(
         {"title": hit["path"], "url": hit["url"], "score": hit["score"]}
         for hit in deduped_hits
     ]
-    return {"answer": answer, "sources": sources, "intent": "QUESTION"}
+    return {
+        "answer": answer,
+        "sources": sources,
+        "intent": "QUESTION",
+        "rewritten_query": search_query,
+    }
